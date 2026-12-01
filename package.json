@@ -37,7 +37,8 @@
 		"prepare": "husky"
 	},
 	"files": [
-		"[^.]*"
+		"[^.]*",
+		"!tests"
 	],
 	"devDependencies": {
 		"@wordpress/a11y": "^4.52.0",

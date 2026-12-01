@@ -13,7 +13,14 @@ import globals from 'globals';
 
 export default [
 	{
-		ignores: ['build/**', 'vendor/**', 'node_modules/**', '**/*.css', '**/*.scss'],
+		ignores: [
+			'build/**',
+			'vendor/**',
+			'tests/vendor/**',
+			'node_modules/**',
+			'**/*.css',
+			'**/*.scss',
+		],
 	},
 	...wordpress.configs.recommended,
 	{

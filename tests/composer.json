@@ -1,0 +1,12 @@
+{
+	"name": "troychaplin/smart-media-replacement-tests",
+	"description": "Unit tests for Smart Media Replacement. Kept separate from the plugin's committed vendor/ so dev dependencies never ship.",
+	"type": "project",
+	"license": "GPL-2.0-or-later",
+	"require-dev": {
+		"phpunit/phpunit": "^9.6"
+	},
+	"scripts": {
+		"test": "phpunit"
+	}
+}

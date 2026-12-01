@@ -28,3 +28,7 @@ node_modules/
 .env
 
 _temp
+# Unit test dependencies (tests/ has its own composer project)
+tests/vendor/
+tests/composer.lock
+tests/.phpunit.result.cache

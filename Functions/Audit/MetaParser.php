@@ -62,18 +62,54 @@ class MetaParser {
 				continue;
 			}
 
-			if ( 'json' === $def['format'] ) {
-				$data = json_decode( $raw, true );
-			} else {
-				$data = maybe_unserialize( $raw );
-			}
+			$data = self::decode( $raw, $def['format'] ?? 'json' );
 
-			if ( is_array( $data ) || is_object( $data ) ) {
+			if ( null !== $data ) {
 				self::walk_value( $data, $ids );
 			}
 		}
 
 		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * Normalize a raw meta value into a walkable array/object.
+	 *
+	 * WordPress runs maybe_unserialize() inside get_post_meta(), so a key
+	 * registered as 'json' may already be an array or object — e.g. Beaver
+	 * Builder stores _fl_builder_data as serialized PHP, and migration tools
+	 * often write decoded arrays back through update_post_meta(). Strings are
+	 * decoded using the declared format first, then the other one, since
+	 * filtered key definitions can't be trusted to name the format correctly.
+	 *
+	 * @param mixed  $raw    Value returned by get_post_meta().
+	 * @param string $format Declared format: 'json' or 'serialized'.
+	 * @return array|object|null Walkable data, or null if nothing to walk.
+	 */
+	private static function decode( $raw, string $format ) {
+		if ( is_array( $raw ) || is_object( $raw ) ) {
+			return $raw;
+		}
+		if ( ! is_string( $raw ) ) {
+			return null;
+		}
+
+		$decoders = array(
+			static fn( string $s ) => json_decode( $s, true ),
+			static fn( string $s ) => maybe_unserialize( $s ),
+		);
+		if ( 'json' !== $format ) {
+			$decoders = array_reverse( $decoders );
+		}
+
+		foreach ( $decoders as $decoder ) {
+			$data = $decoder( $raw );
+			if ( is_array( $data ) || is_object( $data ) ) {
+				return $data;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -86,7 +122,9 @@ class MetaParser {
 		if ( is_array( $value ) || is_object( $value ) ) {
 			foreach ( (array) $value as $k => $v ) {
 				// If the key hints at an image field, take the scalar value directly.
-				if ( is_string( $k ) && self::is_image_key( $k ) ) {
+				// Non-scalars fall through to recursion: (int) on an array/object
+				// would yield a bogus 1 (and a warning for objects).
+				if ( is_string( $k ) && self::is_image_key( $k ) && is_scalar( $v ) ) {
 					$candidate = (int) $v;
 					if ( $candidate > 0 ) {
 						$ids[] = $candidate;

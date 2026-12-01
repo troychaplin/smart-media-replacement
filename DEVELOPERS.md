@@ -514,6 +514,8 @@ add_filter( 'smart_media_replacement_audit_scanned_meta_keys', function ( array 
 } );
 ```
 
+`format` is a hint, not a contract. `get_post_meta()` already unserializes stored arrays, so values that arrive as arrays or objects are walked as-is. Strings are decoded with the declared format first, then the other one. Unparseable or scalar values are skipped.
+
 The parser deliberately over-collects — it gathers every positive integer it finds — and `PostScanner` then validates the candidates against real attachments, so a loose match here cannot corrupt usage counts.
 
 ---
