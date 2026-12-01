@@ -4,8 +4,8 @@ export default function ThumbnailCell({ item }) {
 			<img
 				src={item.thumbnail_url}
 				alt=""
-				width={60}
-				height={60}
+				width={50}
+				height={50}
 				className="smr-audit-thumb"
 			/>
 		);
