@@ -3,6 +3,38 @@
 .smr-audit-app {
 	max-width: 1400px;
 	margin: 20px 20px 20px 0;
+
+	// The rules below reach into DataViews' own classes, so they stay scoped to
+	// this screen rather than leaking into any other DataViews instance.
+
+	// The primary column's media box is min 32px / max 60px and defaults to the
+	// 32px floor. Pin it to 50px so previews are legible without exceeding what
+	// the layout allows.
+	.dataviews-column-primary__media {
+		width: 50px;
+		height: 50px;
+
+		// DataViews pins the image itself to 32px with a rule more specific than
+		// a single class, so size it from the box rather than restating 50px.
+		img {
+			width: 100%;
+			height: 100%;
+		}
+	}
+
+	// Cells default to `vertical-align: top`, which left every column's content
+	// hanging at the top of a row sized by the 50px preview.
+	.dataviews-view-table tbody td {
+		vertical-align: middle;
+	}
+
+	// The stack holding the media and the title is `align-items: flex-start`, so
+	// centering the cells alone still pinned the title block to the top of the
+	// preview. `align-self` overrides that for this one item, centring the file
+	// name and its links together as a block against the preview.
+	.dataviews-view-table__primary-column-content {
+		align-self: center;
+	}
 }
 
 .smr-audit-toolbar {
@@ -46,16 +78,20 @@
 	white-space: nowrap;
 }
 
+// No fixed size here on purpose: the table scopes the preview to 50px below,
+// while the grid layout sizes it to the whole card.
 .smr-audit-thumb {
 	display: block;
 	object-fit: cover;
 	border-radius: 2px;
 }
 
+// Fills whatever box it lands in — 50px in the table, the whole card in the
+// grid — so the placeholder tracks the image preview instead of being pinned.
 .smr-audit-thumb-icon {
-	font-size: 48px;
-	width: 60px;
-	height: 60px;
+	font-size: 40px;
+	width: 100%;
+	height: 100%;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -67,9 +103,19 @@
 }
 
 .smr-audit-row-actions {
-	visibility: hidden;
+	// The title now renders in the table's primary column, whose container is
+	// `align-items: flex-start` — so this cell shrinks to its content instead of
+	// filling the column, and the inline links wrapped one per line. Sizing the
+	// row to its own content keeps them horizontal and widens the cell to fit.
+	display: flex;
+	align-items: center;
+	flex-wrap: nowrap;
+	// Flex trims the whitespace inside the " | " separator spans, so restore the
+	// spacing with a gap rather than relying on the markup's literal spaces.
+	gap: 4px;
+	min-width: max-content;
+	margin-top: 2px;
 	font-size: 12px;
-	margin-top: 3px;
 	color: #646970;
 
 	a {
@@ -89,11 +135,6 @@
 			}
 		}
 	}
-}
-
-tr:hover .smr-audit-row-actions,
-.smr-audit-title-cell:hover .smr-audit-row-actions {
-	visibility: visible;
 }
 
 .smr-audit-unused {
@@ -176,4 +217,78 @@ tr:hover .smr-audit-row-actions,
 	white-space: nowrap;
 	text-transform: capitalize;
 	flex-shrink: 0;
+}
+
+/* Review queue --------------------------------------------------------- */
+
+.smr-audit-marked-bar {
+	margin-bottom: 12px;
+	padding: 10px 12px;
+	background: #fcf9e8;
+	border: 1px solid #dba617;
+	border-radius: 4px;
+}
+
+.smr-audit-marked-bar__row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.smr-audit-marked-bar__count {
+	font-weight: 600;
+}
+
+.smr-audit-marked-bar__note {
+	color: #646970;
+	font-size: 12px;
+}
+
+// Same geometry as .smr-audit-no-alt, inverted: solid red with white text so a
+// queued file reads as the stronger of the two states.
+.smr-audit-marked-badge {
+	display: inline-block;
+	background: #b32d2e;
+	color: #fff;
+	border: 1px solid #b32d2e;
+	padding: 2px 6px;
+	border-radius: 3px;
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.smr-audit-confirm-list {
+	max-height: 220px;
+	overflow-y: auto;
+	margin: 0;
+	padding-left: 20px;
+	list-style: disc;
+	color: #50575e;
+	font-size: 13px;
+}
+
+.smr-audit-confirm-list__more {
+	list-style: none;
+	margin-left: -20px;
+	font-style: italic;
+}
+
+.smr-audit-snackbars {
+	position: fixed;
+	bottom: 20px;
+	left: 180px;
+	z-index: 100000;
+}
+
+.smr-audit-confirm p {
+	margin-top: 0;
+}
+
+.smr-audit-modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 8px;
+	margin-top: 16px;
 }
