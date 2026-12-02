@@ -98,6 +98,94 @@ class RestController extends WP_REST_Controller {
 				),
 			)
 		);
+
+		// The index as a resource: GET reads scan status, POST starts a fresh
+		// scan, DELETE clears the index and all scan state.
+		register_rest_route(
+			$this->namespace,
+			'/audit-index',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_index_status' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'start_scan' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'clear_index' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+				),
+			)
+		);
+
+		// Gated on manage_options like the list: without it any logged-in user
+		// could enumerate titles of private and draft posts.
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/(?P<id>[\d]+)/locations',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_locations' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+					'args'                => array(
+						'id' => array(
+							'description' => __( 'Attachment ID.', 'smart-media-replacement' ),
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'required'    => true,
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Return the scan status.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return \WP_REST_Response
+	 */
+	public function get_index_status( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
+		return new WP_REST_Response( AuditService::get_status() );
+	}
+
+	/**
+	 * Start a fresh full scan.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return \WP_REST_Response
+	 */
+	public function start_scan( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
+		BatchRunner::start_fresh();
+		return new WP_REST_Response( AuditService::get_status(), 202 );
+	}
+
+	/**
+	 * Clear the index and all scan state.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return \WP_REST_Response
+	 */
+	public function clear_index( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
+		AuditService::clear_index();
+		return new WP_REST_Response( AuditService::get_status() );
+	}
+
+	/**
+	 * Return the posts referencing an attachment.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return \WP_REST_Response
+	 */
+	public function get_locations( $request ) {
+		return new WP_REST_Response( AuditService::get_locations( (int) $request['id'] ) );
 	}
 
 	/**
@@ -205,18 +293,16 @@ class RestController extends WP_REST_Controller {
 			$media_type = 'Document';
 		}
 
-		$thumb_src     = wp_get_attachment_image_src( $id, array( 60, 60 ) );
-		$thumbnail_url = $thumb_src ? $thumb_src[0] : '';
+		// Primed by update_meta_cache() in get_items(), so no query per row.
+		$meta = wp_get_attachment_metadata( $id );
+		$meta = is_array( $meta ) ? $meta : array();
 
 		// File size and alt text are already selected by the items query
 		// (joined from postmeta), so no per-row get_post_meta() is needed here.
 		$cached    = isset( $row->file_size ) ? (int) $row->file_size : 0;
 		$file_size = $cached;
-		if ( ! $file_size ) {
-			$meta = wp_get_attachment_metadata( $id );
-			if ( is_array( $meta ) && ! empty( $meta['filesize'] ) ) {
-				$file_size = (int) $meta['filesize'];
-			}
+		if ( ! $file_size && ! empty( $meta['filesize'] ) ) {
+			$file_size = (int) $meta['filesize'];
 		}
 		if ( ! $file_size ) {
 			$path = get_attached_file( $id );
@@ -231,21 +317,67 @@ class RestController extends WP_REST_Controller {
 
 		$alt_text = $row->alt_text ?? '';
 
+		$title    = get_post_field( 'post_title', $id );
+		$date     = get_post_field( 'post_date', $id );
+		$date_gmt = get_post_field( 'post_date_gmt', $id );
+
+		// Field names and shapes mirror /wp/v2/media, so the shared field
+		// definitions in @wordpress/media-fields (thumbnail, file size, date)
+		// render these rows exactly as core's media screens do. The audit
+		// fields (usage, marks, missing alt in content) sit alongside.
+		//
+		// `media_type` is the one deliberate deviation: core returns
+		// "image"/"file", while the audit's Type filter needs the four
+		// categories the summary table indexes.
 		return array(
 			'id'                  => $id,
-			'title'               => get_the_title( $id ),
+			'title'               => array(
+				'raw'      => $title,
+				'rendered' => get_the_title( $id ),
+			),
+			'source_url'          => (string) wp_get_attachment_url( $id ),
 			'mime_type'           => $mime,
 			'media_type'          => $media_type,
-			'thumbnail_url'       => $thumbnail_url,
-			'file_url'            => (string) wp_get_attachment_url( $id ),
-			'edit_url'            => (string) get_edit_post_link( $id, 'raw' ),
-			'file_size'           => $file_size,
+			'media_details'       => array(
+				'filesize' => $file_size,
+				'width'    => isset( $meta['width'] ) ? (int) $meta['width'] : 0,
+				'height'   => isset( $meta['height'] ) ? (int) $meta['height'] : 0,
+				'sizes'    => 'Image' === $media_type ? $this->prepare_sizes( $id, $meta ) : (object) array(),
+			),
+			'featured_media'      => 0,
 			'alt_text'            => (string) $alt_text,
+			'date'                => mysql_to_rfc3339( $date ),
+			'date_gmt'            => '0000-00-00 00:00:00' === $date_gmt ? null : mysql_to_rfc3339( $date_gmt ),
+			'edit_url'            => (string) get_edit_post_link( $id, 'raw' ),
 			'content_alt_missing' => (bool) ( $row->content_alt_missing ?? false ),
-			'date'                => get_post_field( 'post_date', $id ),
 			'usage_count'         => (int) $row->usage_count,
 			'marked_for_deletion' => (bool) ( $row->marked_for_deletion ?? false ),
 		);
+	}
+
+	/**
+	 * Image sizes in the shape /wp/v2/media returns in `media_details.sizes`,
+	 * so the media thumbnail field can pick the smallest one that fits.
+	 *
+	 * @param int   $id   Attachment ID.
+	 * @param array $meta Attachment metadata.
+	 * @return object Sizes keyed by name (an object even when empty, as in core).
+	 */
+	private function prepare_sizes( int $id, array $meta ) {
+		$sizes = array();
+		foreach ( array_keys( $meta['sizes'] ?? array() ) as $name ) {
+			$src = wp_get_attachment_image_src( $id, $name );
+			if ( ! $src ) {
+				continue;
+			}
+			$sizes[ $name ] = array(
+				'source_url' => $src[0],
+				'width'      => (int) $src[1],
+				'height'     => (int) $src[2],
+				'mime_type'  => (string) ( $meta['sizes'][ $name ]['mime-type'] ?? '' ),
+			);
+		}
+		return (object) $sizes;
 	}
 
 	/**
@@ -270,8 +402,19 @@ class RestController extends WP_REST_Controller {
 					'readonly'    => true,
 				),
 				'title'               => array(
-					'description' => __( 'Attachment title.', 'smart-media-replacement' ),
+					'description' => __( 'Attachment title, as in /wp/v2/media.', 'smart-media-replacement' ),
+					'type'        => 'object',
+					'context'     => array( 'view' ),
+					'readonly'    => true,
+					'properties'  => array(
+						'raw'      => array( 'type' => 'string' ),
+						'rendered' => array( 'type' => 'string' ),
+					),
+				),
+				'source_url'          => array(
+					'description' => __( 'URL of the attached file.', 'smart-media-replacement' ),
 					'type'        => 'string',
+					'format'      => 'uri',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),
@@ -282,33 +425,33 @@ class RestController extends WP_REST_Controller {
 					'readonly'    => true,
 				),
 				'media_type'          => array(
-					'description' => __( 'Coarse media category.', 'smart-media-replacement' ),
+					'description' => __( 'Coarse media category. Unlike /wp/v2/media, one of four categories rather than image/file.', 'smart-media-replacement' ),
 					'type'        => 'string',
 					'enum'        => array( 'Image', 'Video', 'Audio', 'Document' ),
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),
-				'thumbnail_url'       => array(
-					'description' => __( 'URL of a 60x60 preview, empty for non-images.', 'smart-media-replacement' ),
-					'type'        => 'string',
+				'media_details'       => array(
+					'description' => __( 'File details, as in /wp/v2/media: size in bytes, dimensions and generated image sizes.', 'smart-media-replacement' ),
+					'type'        => 'object',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
+					'properties'  => array(
+						'filesize' => array( 'type' => 'integer' ),
+						'width'    => array( 'type' => 'integer' ),
+						'height'   => array( 'type' => 'integer' ),
+						'sizes'    => array( 'type' => 'object' ),
+					),
 				),
-				'file_url'            => array(
-					'description' => __( 'URL of the attached file.', 'smart-media-replacement' ),
-					'type'        => 'string',
+				'featured_media'      => array(
+					'description' => __( 'Always 0; present because the shared media fields read it.', 'smart-media-replacement' ),
+					'type'        => 'integer',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),
 				'edit_url'            => array(
 					'description' => __( 'Admin edit URL for the attachment.', 'smart-media-replacement' ),
 					'type'        => 'string',
-					'context'     => array( 'view' ),
-					'readonly'    => true,
-				),
-				'file_size'           => array(
-					'description' => __( 'File size in bytes.', 'smart-media-replacement' ),
-					'type'        => 'integer',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),
@@ -325,8 +468,16 @@ class RestController extends WP_REST_Controller {
 					'readonly'    => true,
 				),
 				'date'                => array(
-					'description' => __( 'Date the attachment was uploaded.', 'smart-media-replacement' ),
+					'description' => __( 'Upload date in the site timezone, as in /wp/v2/media.', 'smart-media-replacement' ),
 					'type'        => 'string',
+					'format'      => 'date-time',
+					'context'     => array( 'view' ),
+					'readonly'    => true,
+				),
+				'date_gmt'            => array(
+					'description' => __( 'Upload date in GMT, as in /wp/v2/media.', 'smart-media-replacement' ),
+					'type'        => array( 'string', 'null' ),
+					'format'      => 'date-time',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),

@@ -1,68 +1,76 @@
 import { useState, useMemo, useCallback } from '@wordpress/element';
 import { DataViews } from '@wordpress/dataviews';
+import { useView } from '@wordpress/views';
+import { Page } from '@wordpress/admin-ui';
+import { dateAddedField, filesizeField, mediaThumbnailField } from '@wordpress/media-fields';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
+import apiFetch from '@wordpress/api-fetch';
+import { speak } from '@wordpress/a11y';
 import { store as noticesStore } from '@wordpress/notices';
-import { trash, check, closeSmall } from '@wordpress/icons';
-import ScanToolbar from './components/ScanToolbar';
-import ThumbnailCell from './components/ThumbnailCell';
-import TitleCell from './components/TitleCell';
+import { trash, check, closeSmall, pencil, seen, download } from '@wordpress/icons';
+import { ScanActions, ScanStatus } from './components/ScanToolbar';
 import UsedInCell from './components/UsedInCell';
 import MarkedBar from './components/MarkedBar';
 import DeleteConfirmModal from './components/DeleteConfirmModal';
 import AuditNotices from './components/AuditNotices';
 import useMediaAudit from './hooks/useMediaAudit';
-import useScanProgress from './hooks/useScanProgress';
+import useScanProgress, { INDEX_ROUTE } from './hooks/useScanProgress';
 import useMarkActions from './hooks/useMarkActions';
+import { REFERENCE_TYPES } from './constants';
+import { getTitle } from './utils';
 import './styles.scss';
 
 const DEFAULT_VIEW = {
 	type: 'table',
-	search: '',
 	filters: [],
-	page: 1,
 	perPage: 20,
 	sort: { field: 'date', direction: 'desc' },
-	// `title` and `thumbnail` are deliberately absent: the layouts render the
-	// designated title/media fields as their own primary column, so listing them
-	// here as well renders each of them twice.
-	fields: ['media_type', 'usage', 'file_size', 'alt_text', 'marked_for_deletion', 'date'],
+	// The title and media fields are deliberately absent: the layouts render
+	// the designated title/media fields as their own primary column, so listing
+	// them here as well renders each of them twice.
+	fields: ['media_type', 'usage', 'filesize', 'alt_text', 'marked_for_deletion', 'date'],
 	titleField: 'title',
-	mediaField: 'thumbnail',
+	mediaField: 'media_thumbnail',
 };
 
-function formatFileSize(bytes) {
-	if (!bytes) {
-		return '—';
-	}
-	if (bytes < 1024) {
-		return bytes + ' B';
-	}
-	if (bytes < 1024 * 1024) {
-		return Math.round(bytes / 1024) + ' KB';
-	}
-	return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-}
+const DEFAULT_LAYOUTS = { table: {}, grid: {} };
+
+const FIRST_PAGE = { page: 1, search: '' };
 
 export default function App() {
-	const [view, setView] = useState(DEFAULT_VIEW);
+	// Page and search are per-visit; everything else about the view (layout,
+	// columns, sort, filters, page size) is saved per user in the
+	// `core/views` preferences scope, as core's DataViews screens do.
+	const [queryParams, setQueryParams] = useState(FIRST_PAGE);
+	const { view, updateView, isModified, resetToDefault } = useView({
+		kind: 'root',
+		name: 'smr-audit-media',
+		slug: 'all',
+		defaultView: DEFAULT_VIEW,
+		defaultLayouts: DEFAULT_LAYOUTS,
+		queryParams,
+		onChangeQueryParams: setQueryParams,
+	});
+
 	const [selection, setSelection] = useState([]);
 	const [scanVersion, setScanVersion] = useState(0);
 	const [isBusy, setIsBusy] = useState(false);
 	const [indexBuilt, setIndexBuilt] = useState(() => window.smrAuditData?.indexBuilt ?? false);
-
-	const { createSuccessNotice, createErrorNotice } = useDispatch(noticesStore);
 
 	const { items, totalItems, markedTotal, isLoading } = useMediaAudit(view, scanVersion);
 	const { status, progress, total, startScan, resetToIdle } = useScanProgress({
 		onComplete: () => {
 			setIndexBuilt(true);
 			setScanVersion(v => v + 1);
+			speak(__('Scan complete. The media index is up to date.', 'smart-media-replacement'));
 		},
 	});
 
 	const refresh = useCallback(() => setScanVersion(v => v + 1), []);
 	const { setMarked, markAllMatching, deleteItems, deleteMarked } = useMarkActions(refresh);
+
+	const { createSuccessNotice, createErrorNotice } = useDispatch(noticesStore);
 
 	const notice = useCallback(
 		message => createSuccessNotice(message, { type: 'snackbar' }),
@@ -95,18 +103,17 @@ export default function App() {
 		[notice, createErrorNotice]
 	);
 
-	const handleClear = useCallback(async () => {
-		const { ajaxUrl, nonce } = window.smrAuditData;
-		const body = new FormData();
-		body.append('action', 'smr_audit_clear_index');
-		body.append('nonce', nonce);
-
-		await fetch(ajaxUrl, { method: 'POST', body }).catch(() => {});
-
-		setIndexBuilt(false);
-		resetToIdle();
-		setScanVersion(v => v + 1);
-	}, [resetToIdle]);
+	const handleClear = useCallback(
+		() =>
+			run(async () => {
+				await apiFetch({ path: INDEX_ROUTE, method: 'DELETE' });
+				setIndexBuilt(false);
+				resetToIdle();
+				setScanVersion(v => v + 1);
+				return __('Index cleared.', 'smart-media-replacement');
+			}),
+		[run, resetToIdle]
+	);
 
 	/**
 	 * Report the outcome of a delete, including what the server refused.
@@ -269,33 +276,22 @@ export default function App() {
 
 	/** Toggle the list between the review queue and everything. */
 	const handleReview = useCallback(() => {
-		setView(current => {
-			const isReviewing = current.filters?.some(f => f.field === 'marked');
-			return {
-				...current,
-				page: 1,
-				filters: isReviewing
-					? current.filters.filter(f => f.field !== 'marked')
-					: [
-							...(current.filters || []),
-							{ field: 'marked', operator: 'is', value: 'marked' },
-						],
-			};
+		const isReviewing = view.filters?.some(f => f.field === 'marked');
+		updateView({
+			...view,
+			page: 1,
+			filters: isReviewing
+				? view.filters.filter(f => f.field !== 'marked')
+				: [...(view.filters || []), { field: 'marked', operator: 'is', value: 'marked' }],
 		});
-	}, []);
+	}, [view, updateView]);
 
 	const fields = useMemo(
 		() => [
-			{
-				id: 'thumbnail',
-				label: __('Preview', 'smart-media-replacement'),
-				type: 'media',
-				enableSorting: false,
-				enableHiding: false,
-				enableGlobalSearch: false,
-				filterBy: false,
-				render: ({ item }) => <ThumbnailCell item={item} />,
-			},
+			// Core's thumbnail field (@wordpress/media-fields): picks the
+			// smallest generated size that fits the layout, with a file-type
+			// icon for non-images.
+			{ ...mediaThumbnailField, enableHiding: false },
 			{
 				id: 'title',
 				label: __('File Name', 'smart-media-replacement'),
@@ -307,7 +303,7 @@ export default function App() {
 				// filter, so keep this out of the "Add filter" menu that the
 				// text field type would otherwise put it in.
 				filterBy: false,
-				render: ({ item }) => <TitleCell item={item} />,
+				getValue: ({ item }) => getTitle(item),
 			},
 			{
 				id: 'reference_type',
@@ -317,15 +313,7 @@ export default function App() {
 				// so it must never be toggled on as a column.
 				enableHiding: false,
 				enableGlobalSearch: false,
-				elements: [
-					{ value: 'block', label: __('Block', 'smart-media-replacement') },
-					{
-						value: 'featured_image',
-						label: __('Featured Image', 'smart-media-replacement'),
-					},
-					{ value: 'classic', label: __('Content', 'smart-media-replacement') },
-					{ value: 'postmeta', label: __('Post Meta', 'smart-media-replacement') },
-				],
+				elements: REFERENCE_TYPES,
 				filterBy: { isPrimary: true, operators: ['is'] },
 			},
 			{
@@ -366,16 +354,9 @@ export default function App() {
 				],
 				filterBy: { isPrimary: true, operators: ['is'] },
 			},
-			{
-				id: 'file_size',
-				label: __('Size', 'smart-media-replacement'),
-				type: 'integer',
-				enableSorting: true,
-				enableGlobalSearch: false,
-				filterBy: false,
-				getValue: ({ item }) => item.file_size,
-				render: ({ item }) => formatFileSize(item.file_size),
-			},
+			// Core's file size field, sortable here because the endpoint can
+			// order by size (useMediaAudit maps `filesize` to its order key).
+			{ ...filesizeField, enableSorting: true },
 			{
 				id: 'alt_text',
 				label: __('Alt Text', 'smart-media-replacement'),
@@ -431,21 +412,9 @@ export default function App() {
 				elements: [{ value: 'missing', label: __('Missing', 'smart-media-replacement') }],
 				filterBy: { isPrimary: true, operators: ['is'] },
 			},
-			{
-				id: 'date',
-				label: __('Date', 'smart-media-replacement'),
-				type: 'datetime',
-				enableSorting: true,
-				enableGlobalSearch: false,
-				filterBy: false,
-				getValue: ({ item }) => item.date,
-				render: ({ item }) =>
-					new Date(item.date).toLocaleDateString(undefined, {
-						year: 'numeric',
-						month: 'short',
-						day: 'numeric',
-					}),
-			},
+			// Core's date-added field. Its before/after filters are turned off:
+			// filtering is server-side and the endpoint has no date filter.
+			{ ...dateAddedField, enableSorting: true, filterBy: false },
 		],
 		[indexBuilt]
 	);
@@ -453,14 +422,38 @@ export default function App() {
 	const actions = useMemo(
 		() => [
 			{
+				id: 'edit',
+				label: __('Edit', 'smart-media-replacement'),
+				icon: pencil,
+				isPrimary: true,
+				callback: ([item]) => window.location.assign(item.edit_url),
+			},
+			{
+				id: 'view',
+				label: __('View file', 'smart-media-replacement'),
+				icon: seen,
+				callback: ([item]) => window.open(item.source_url, '_blank', 'noopener'),
+			},
+			{
+				id: 'download',
+				label: __('Download file', 'smart-media-replacement'),
+				icon: download,
+				callback: ([item]) => {
+					const link = document.createElement('a');
+					link.href = item.source_url;
+					link.download = '';
+					link.click();
+				},
+			},
+			{
 				id: 'mark',
 				label: __('Mark for deletion', 'smart-media-replacement'),
 				icon: check,
 				supportsBulk: true,
 				isEligible: item => !item.marked_for_deletion,
-				// This DataViews version hands a bulk callback every selected
-				// item that any bulk action accepts, not just the ones eligible
-				// for this action, so re-apply the rule here.
+				// DataViews (still in 17.2) hands a bulk callback every selected
+				// item, not just the ones eligible for this action, so re-apply
+				// the rule here.
 				callback: items_ =>
 					handleMark(
 						items_.filter(item => !item.marked_for_deletion),
@@ -531,21 +524,19 @@ export default function App() {
 		);
 	}, [indexBuilt, isFiltered]);
 
+	const handleReset = () => {
+		resetToDefault();
+		setQueryParams(FIRST_PAGE);
+	};
+
 	return (
-		<div className="smr-audit-app">
-			{/*
-			 * Deliberately outside DataViews rather than in its `header` slot:
-			 * that slot is a flex-shrink:0 area beside the view-config button,
-			 * which the scan progress bar cannot share without being squashed.
-			 * Scanning is a page-level operation, not a list control.
-			 */}
-			<ScanToolbar
-				status={status}
-				progress={progress}
-				total={total}
-				onScan={startScan}
-				onClear={handleClear}
-			/>
+		<Page
+			title={__('Media Audit', 'smart-media-replacement')}
+			subTitle={<ScanStatus status={status} progress={progress} total={total} />}
+			actions={<ScanActions status={status} onScan={startScan} onClear={handleClear} />}
+			showSidebarToggle={false}
+			className="smr-audit-app"
+		>
 			<MarkedBar
 				markedTotal={markedTotal}
 				matchCount={totalItems}
@@ -561,19 +552,19 @@ export default function App() {
 				data={items}
 				fields={fields}
 				view={view}
-				onChangeView={setView}
+				onChangeView={updateView}
 				getItemId={item => String(item.id)}
 				selection={selection}
 				onChangeSelection={setSelection}
 				paginationInfo={paginationInfo}
 				actions={actions}
-				defaultLayouts={{ table: {}, grid: {} }}
+				defaultLayouts={DEFAULT_LAYOUTS}
 				isLoading={isLoading}
 				searchLabel={__('Search media by file name', 'smart-media-replacement')}
 				empty={empty}
-				onReset={isFiltered ? () => setView(DEFAULT_VIEW) : false}
+				onReset={isModified || isFiltered ? handleReset : false}
 			/>
 			<AuditNotices />
-		</div>
+		</Page>
 	);
 }

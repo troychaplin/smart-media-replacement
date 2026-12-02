@@ -19,7 +19,7 @@ Prefix the change with one of these keywords:
 
 ### Breaking
 
-- **Requires WordPress 7.0 and PHP 8.0** (previously 6.6 / 7.4). The Media Audit interface is built on `@wordpress/dataviews`, which is bundled into the plugin and unlocks WordPress private APIs — it only works where core registers `@wordpress/dataviews` in its private-API allow-list, which is WordPress 7.0 and later.
+- **Requires WordPress 7.1 and PHP 8.0** (previously 6.6 / 7.4). The Media Audit interface is built on `@wordpress/dataviews`, `@wordpress/views` and `@wordpress/admin-ui`, which are bundled into the plugin and unlock WordPress private APIs — they only work where core lists them in its private-API allow-list. WordPress 7.0 allows DataViews but not the other two, so 7.1 is the first version they load on. The bundled packages are pinned to versions checked against the core scripts of both WordPress 7.1 and 7.2.
 - **Uninstalling the plugin now deletes stored revision files.** Previously they survived deletion unless the "Delete files on deactivation" opt-in was set. Uninstall now means "remove everything the plugin owns": both database tables, all options, cached file-size meta, scheduled events, and revision files on disk.
 - **Every plugin hook now uses the full `smart_media_replacement_` prefix**, for compliance with the WordPress.org Plugin Check tool (which auto-derives the expected prefix from the plugin's Text Domain and does not recognize the abbreviated `smr_` this plugin previously used for hooks, even though it's a deliberate, internally-consistent convention). **Options, transients, table names, cron hook names, nonces, and AJAX action names are unaffected** — only `add_filter`/`do_action` hook names changed. If you've hooked into any of these, update the hook name:
 
@@ -37,6 +37,9 @@ Prefix the change with one of these keywords:
 
 ### Added
 
+- **REST API for replace and revisions** (`smart-media-replacement/v1`): `POST attachments/{id}/file`, `GET attachments/{id}/revisions`, `GET attachments/{id}/revisions/download`, `POST revisions/{revision_id}/restore` and `GET revisions/{revision_id}/download`. Revision history is returned as raw values (ISO 8601 dates, byte sizes, author ID), and replace/restore respond with the updated attachment as `/wp/v2/media` serves it.
+- **Media Audit REST routes**: `GET|POST|DELETE audit-index` (scan status, start a scan, clear the index) and `GET audit-media/{id}/locations`.
+- **`smr_revisions` field on `/wp/v2/media`** (edit context only): revision count, latest version, the next minor/major version strings, the replace settings that apply to the attachment, the filename a replacement must use, the upload size limit and a `file_version` cache key.
 - **Media Audit** — absorbed from the standalone [Attached: Media Audit](https://github.com/troychaplin/attached-media-audit) plugin, which is now archived. Adds a Media → Media Audit screen that indexes which posts, pages and templates reference each attachment, so you can find unused files, see where a file is used before deleting it, and surface images embedded without alt text. Built on `@wordpress/dataviews` with filtering by usage location, media type, used/unused, and missing alt text.
 - **REST route** `GET /smart-media-replacement/v1/audit-media` — paginated, filterable attachment list backing the audit screen. Requires `manage_options`. Supports `page`, `per_page`, `search`, `orderby`, `order`, `media_type`, `reference_type`, `usage_filter` and `missing_alt`, and publishes a full item schema.
 - **Mark files for deletion, then review before deleting.** The audit screen gains a review queue: mark files from the bulk toolbar, or mark an entire filtered set across every page with **Mark all N matching files**, then filter to the queue with **Review queue**, unmark anything you want to keep, and delete what remains. The mark is stored as attachment meta so it is shared between administrators, survives a rescan, and persists across sessions. A new **Marked** filter and **Queued** column expose it in the list.
@@ -57,12 +60,31 @@ Prefix the change with one of these keywords:
 - **`smart_media_replacement_cleanup_time_limit` filter** — lets operators set the maximum number of seconds the daily retention cron may run before stopping gracefully. Defaults to `max_execution_time − 10 s` (floor 5 s), or 60 s when `max_execution_time` is unlimited.
 - **`smart_media_replacement_cleanup_chunk_size` filter** — controls how many expired revisions are processed per database round-trip during cleanup. Default 100.
 
+### Deprecated
+
+- The admin-ajax actions `smart_media_replacement_file`, `smr_get_revisions`, `smr_restore_revision`, `smr_download_revision`, `smr_download_all_revisions`, `smr_audit_progress`, `smr_audit_start_scan`, `smr_audit_locations` and `smr_audit_clear_index`. They now wrap the same services as the REST routes and will be removed in a future release.
+
+### Removed
+
+- The `smartMediaReplacementData`, `smrRevisionData`, `smrEditorData` and `smrUploadUrl` JavaScript globals are no longer output. The `smart-media-replacement-script` handle is replaced by `smart-media-replacement-media-library`, and the `revision-ui` stylesheet is removed.
+- Unused revision comparison and preview code from the old Media Library script.
+
 ### Security
 
 - **The "unused files only" rule for deleting media is now enforced on the server.** It previously existed only in the browser: the screen hid the delete control for in-use files, but deletion itself went through core's `DELETE /wp/v2/media/<id>?force=true`, which knows nothing about the audit index — so a request that bypassed the UI could permanently delete a file that posts were still using. Deletion now goes through the plugin's own route, which checks every ID against the index first and refuses anything with a usage count above zero, or with no index row at all (unknown usage is treated as unsafe, not as zero).
 
 ### Changed
 
+- **Media Library replace and revision dialogs rebuilt with `@wordpress/components`.** The Replace and Revisions controls on the attachment edit screen and in list-view row actions now open the same React dialogs the block editor uses (`src/shared/`), instead of hand-built overlays and HTML strings. Restore asks for confirmation in a modal rather than `window.confirm()`, the replace dialog accepts drag-and-drop, and errors appear inside the dialog.
+- **The block editor's "Update existing file" dialog reads its settings and version numbers from the attachment record** (`smr_revisions`) and calls the REST routes. After a replace it stores the updated attachment from the response in core-data instead of refetching.
+- Revision times in the dialogs are formatted in the browser with the site's timezone and date/time formats (`@wordpress/date`).
+- **The Media Audit screen uses only REST.** Scan status, starting a scan, clearing the index and the "Used in" lookup now go through `apiFetch` to the `audit-index` and `audit-media/{id}/locations` routes, and the screen no longer outputs an admin-ajax URL or nonces. Clearing the index now confirms with a notice and reports failures.
+- **Replacement files are checked before they upload.** The replace dialog and the direct (no-revision) flow reject a file with the wrong name, an empty file, or one over the site's upload limit as soon as it is chosen, using core's `validateFileSize()` from `@wordpress/media-utils` for the size checks. The server still validates everything, including type and image dimensions.
+- **After a replace in the block editor, every image size refreshes, not just the original.** The cache-busting token is the file's modification time from the server (`smr_revisions.file_version`) rather than the current time, and cached attachment lists in core-data are invalidated as well as the single record.
+- **The Media Audit screen uses core's admin building blocks.** The page is an `@wordpress/admin-ui` `Page` (title, scan status and the Scan / Clear Index actions in its header); the thumbnail, file size and date columns are core's `@wordpress/media-fields` definitions, so they render as on core's media screens; and Edit, View file and Download file are DataViews row actions (Edit as the primary action) instead of links under the file name. Scan progress uses `ProgressBar`, and scan completion is announced to screen readers. Location labels in the "Used in" popover are translated.
+- **Media Audit remembers your view.** Layout, columns, sort, filters and page size are saved per user with `@wordpress/views` (the `core/views` preferences scope core's DataViews screens use); "Reset view" restores the default.
+- The audit list's REST items now mirror `/wp/v2/media` (`title.raw`/`rendered`, `source_url`, `media_details` with `filesize` and image `sizes`, ISO `date`/`date_gmt`) alongside the audit fields. `thumbnail_url`, `file_url` and the top-level `file_size` are replaced by their core equivalents; `media_type` keeps the audit's four categories.
+- `@wordpress/dataviews` updated from 16.0.1 to 18.1.0.
 - **Deleting media is now confirmed in a proper modal** listing the affected files, instead of a browser `confirm()` dialog, and the result is reported in a snackbar — including how many files were skipped because they are still in use. Previously a failed delete rejected silently and left stale rows on screen.
 - **`wp_delete_attachment()` now respects `MEDIA_TRASH`.** On sites that enable the media trash, deleted files land there and stay recoverable rather than being removed outright.
 - **Deleting a file is no longer duplicated between the row link and the actions menu.** The "Delete Permanently" link in the File Name column is gone; deletion lives in the DataViews actions menu and bulk toolbar, which is a single code path with a single eligibility rule.
@@ -77,6 +99,8 @@ Prefix the change with one of these keywords:
 
 ### Fixed
 
+- **Media Audit showed and sorted by the wrong file size for new and replaced files.** A new upload's audit row was created before WordPress generated its metadata, so it was cached as 0 bytes (and sorted as the smallest file) until a later background job filled it in; a replaced or restored file kept its old size indefinitely. The cached size is now refreshed whenever an attachment's metadata is saved.
+- **Media Audit action dialogs (such as Delete permanently) crashed the screen on WordPress 7.2.** The bundled DataViews read a private API WordPress 7.2 removed; the updated DataViews no longer does.
 - **The Media Audit list was empty on any site using plain permalinks.** The list request built its URL by concatenating `?` and the query string onto `rest_url()`. With plain permalinks the REST root is `/index.php?rest_route=…`, which already carries a query string, so the result contained two `?` characters, the route never matched, and every request 404'd — the screen showed "No media found" no matter what the index contained. The request now goes through `apiFetch`, whose root-URL middleware rewrites the separator correctly for both permalink styles.
 - **The audit list's "Without Alt" filter could serve the wrong results on sites with a persistent object cache.** `IndexTable::get_attachments_rest()` built its cache key from every argument except `missing_alt`, so a filtered query and an otherwise identical unfiltered one collided and returned each other's rows.
 - **`SMART_MEDIA_REPLACEMENT_VERSION` no longer drifts from the plugin header.** The constant said `1.2.0` while the header, `package.json` and `readme.txt` all said `1.2.1`, so revision UI styles were cache-busted with a stale version.

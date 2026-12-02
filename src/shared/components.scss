@@ -1,0 +1,147 @@
+@use "@wordpress/base-styles/colors" as *;
+@use "@wordpress/base-styles/variables" as *;
+
+// Layout helpers (stand-ins for the __experimental Stack components).
+.smr-stack {
+	display: flex;
+	flex-direction: column;
+	gap: $grid-unit-20;
+
+	&--loose {
+		gap: $grid-unit-30;
+	}
+}
+
+.smr-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: $grid-unit-10;
+
+	&--start {
+		justify-content: flex-start;
+	}
+
+	&--end {
+		justify-content: flex-end;
+	}
+
+	&--center {
+		justify-content: center;
+	}
+}
+
+.smr-muted {
+	margin: 0;
+	color: $gray-700;
+	font-size: $font-size-small;
+}
+
+.smr-replace-modal__file {
+	position: relative; // Anchors the DropZone overlay.
+	padding: $grid-unit-20;
+	border: 1px dashed $gray-400;
+	border-radius: $radius-medium;
+}
+
+.smr-replace-modal__help {
+	margin: $grid-unit-10 0 0;
+}
+
+.smr-revisions__current {
+	padding: $grid-unit-20;
+	border: 1px solid var(--wp-admin-theme-color, #3858e9);
+	border-radius: $radius-medium;
+	background: $gray-100;
+}
+
+.smr-revisions__badge {
+	padding: 0 $grid-unit-10;
+	border-radius: $radius-small;
+	background: var(--wp-admin-theme-color, #3858e9);
+	color: $white;
+	font-size: $font-size-small;
+	line-height: 20px;
+}
+
+.smr-revisions__note {
+	margin: $grid-unit-05 0 0;
+}
+
+.smr-revisions__header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: $grid-unit-10;
+
+	h3 {
+		margin: 0;
+		font-size: 14px;
+	}
+}
+
+.smr-revisions__entry {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: $grid-unit-20;
+}
+
+.smr-revisions__list {
+	margin: 0;
+	border: 1px solid $gray-200;
+	border-radius: $radius-medium;
+	list-style: none;
+
+	> .smr-revisions__entry {
+		margin: 0;
+		padding: $grid-unit-15 $grid-unit-20;
+
+		+ .smr-revisions__entry {
+			border-top: 1px solid $gray-200;
+		}
+	}
+}
+
+.smr-revisions__details {
+	display: flex;
+	flex-direction: column;
+	gap: $grid-unit-05;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.smr-revisions__actions {
+	display: flex;
+	flex-shrink: 0;
+	gap: $grid-unit-10;
+}
+
+.smr-revisions__empty {
+	text-align: center;
+}
+
+// Snackbars for screens that don't render their own (the Media Library).
+.smr-snackbars {
+	position: fixed;
+	bottom: $grid-unit-30;
+	left: 160px + $grid-unit-20;
+	z-index: 100000; // Above the admin bar and modals' overlay, as on the audit screen.
+
+	.folded & {
+		left: 36px + $grid-unit-20;
+	}
+}
+
+// Attachment edit screen: Replace / View Revisions side by side.
+.smr-submitbox-actions {
+	display: flex;
+	gap: $grid-unit-05;
+
+	.button {
+		flex: 1;
+		justify-content: center;
+		text-align: center;
+	}
+}

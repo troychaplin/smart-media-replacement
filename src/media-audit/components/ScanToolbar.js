@@ -1,48 +1,41 @@
 import { useState } from '@wordpress/element';
-import { Button, Modal } from '@wordpress/components';
+import { Button, Modal, ProgressBar } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 
-export default function ScanToolbar({ status, progress, total, onScan, onClear }) {
+/**
+ * Scan and clear controls, rendered in the page header's actions area.
+ *
+ * @param {Object}   props         Component props.
+ * @param {string}   props.status  Scan status: idle, scanning or complete.
+ * @param {Function} props.onScan  Start a fresh scan.
+ * @param {Function} props.onClear Clear the index.
+ * @return {Element} The actions.
+ */
+export function ScanActions({ status, onScan, onClear }) {
 	const [isConfirming, setIsConfirming] = useState(false);
 	const isScanning = status === 'scanning';
-	const pct = total > 0 ? Math.round((progress / total) * 100) : 0;
 
 	return (
-		<div className="smr-audit-toolbar">
-			<div className="smr-audit-scan-status">
-				{status === 'complete' && (
-					<span>{__('Index is up to date.', 'smart-media-replacement')}</span>
-				)}
-				{status === 'idle' && (
-					<span>{__('Index has not been built yet.', 'smart-media-replacement')}</span>
-				)}
-			</div>
-			<Button variant="primary" onClick={onScan} disabled={isScanning}>
-				{__('Scan Now', 'smart-media-replacement')}
-			</Button>
+		<>
 			<Button
 				variant="secondary"
 				isDestructive
 				onClick={() => setIsConfirming(true)}
 				disabled={isScanning}
+				accessibleWhenDisabled
+				__next40pxDefaultSize
 			>
 				{__('Clear Index', 'smart-media-replacement')}
 			</Button>
-			{isScanning && (
-				<div className="smr-audit-progress">
-					<div className="smr-audit-progress-track">
-						<div className="smr-audit-progress-bar" style={{ width: `${pct}%` }} />
-					</div>
-					<span className="smr-audit-progress-label">
-						{sprintf(
-							/* translators: 1: processed count, 2: total count */
-							__('Scanning… %1$d / %2$d posts', 'smart-media-replacement'),
-							progress,
-							total
-						)}
-					</span>
-				</div>
-			)}
+			<Button
+				variant="primary"
+				onClick={onScan}
+				disabled={isScanning}
+				accessibleWhenDisabled
+				__next40pxDefaultSize
+			>
+				{__('Scan Now', 'smart-media-replacement')}
+			</Button>
 
 			{isConfirming && (
 				<Modal
@@ -78,6 +71,42 @@ export default function ScanToolbar({ status, progress, total, onScan, onClear }
 					</div>
 				</Modal>
 			)}
-		</div>
+		</>
+	);
+}
+
+/**
+ * Index status line, with core's ProgressBar while a scan runs.
+ *
+ * @param {Object} props          Component props.
+ * @param {string} props.status   Scan status: idle, scanning or complete.
+ * @param {number} props.progress Posts processed so far.
+ * @param {number} props.total    Posts to process.
+ * @return {Element} The status line.
+ */
+export function ScanStatus({ status, progress, total }) {
+	if (status === 'scanning') {
+		const pct = total > 0 ? Math.round((progress / total) * 100) : 0;
+		const label = sprintf(
+			/* translators: 1: processed count, 2: total count */
+			__('Scanning… %1$d / %2$d posts', 'smart-media-replacement'),
+			progress,
+			total
+		);
+		return (
+			<div className="smr-audit-scan-status smr-audit-progress">
+				{/* Indeterminate until the first batch reports a total. */}
+				<ProgressBar value={total > 0 ? pct : undefined} aria-label={label} />
+				<span className="smr-audit-progress-label">{label}</span>
+			</div>
+		);
+	}
+
+	return (
+		<p className="smr-audit-scan-status">
+			{status === 'complete'
+				? __('Index is up to date.', 'smart-media-replacement')
+				: __('Index has not been built yet.', 'smart-media-replacement')}
+		</p>
 	);
 }

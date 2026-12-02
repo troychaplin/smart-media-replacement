@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Smart Media Replacement
  * Description:       Replace media library files with revision tracking, and audit which files are actually used. On multisite, network-activate only.
- * Requires at least: 7.0
+ * Requires at least: 7.1
  * Requires PHP:      8.0
  * Version:           1.3.0
  * Author:            Troy Chaplin
@@ -267,9 +267,19 @@ add_filter( 'network_admin_plugin_action_links_' . plugin_basename( __FILE__ ), 
 
 // Instantiate the plugin classes.
 new \Smart_Media_Replacement\ManageMedia();
-new \Smart_Media_Replacement\RevisionManager();
+$smart_media_replacement_revisions = new \Smart_Media_Replacement\RevisionManager();
+
+// REST surface for replace and revisions. The admin-ajax handlers registered
+// by ManageMedia and RevisionManager are deprecated wrappers around the same
+// services and will be removed in a future release.
+add_action(
+	'rest_api_init',
+	static function () use ( $smart_media_replacement_revisions ) {
+		( new \Smart_Media_Replacement\RevisionsRestController( $smart_media_replacement_revisions ) )->register_routes();
+		\Smart_Media_Replacement\RevisionsRestController::register_fields();
+	}
+);
 new \Smart_Media_Replacement\SettingsPage();
-new \Smart_Media_Replacement\RevisionUI();
 new \Smart_Media_Replacement\EditorIntegration();
 
 // Media Audit subsystem. Gated on the setting so sites that don't want the

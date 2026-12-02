@@ -1,6 +1,7 @@
 import { useState } from '@wordpress/element';
 import { Button } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { getTitle } from '../utils';
 
 /**
  * Confirmation body for the permanent-delete action.
@@ -30,7 +31,7 @@ export default function DeleteConfirmModal({ items, closeModal, onDelete, onActi
 						'Permanently delete "%s"? This cannot be undone.',
 						'smart-media-replacement'
 					),
-					items[0].title
+					getTitle(items[0])
 				)
 			: sprintf(
 					/* translators: %d: number of files */
@@ -49,7 +50,7 @@ export default function DeleteConfirmModal({ items, closeModal, onDelete, onActi
 			{items.length > 1 && (
 				<ul className="smr-audit-confirm-list">
 					{items.slice(0, 10).map(item => (
-						<li key={item.id}>{item.title}</li>
+						<li key={item.id}>{getTitle(item)}</li>
 					))}
 					{items.length > 10 && (
 						<li className="smr-audit-confirm-list__more">

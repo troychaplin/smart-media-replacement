@@ -1,140 +1,42 @@
+@use "@wordpress/base-styles/colors" as *;
+@use "@wordpress/base-styles/variables" as *;
 @import "@wordpress/dataviews/build-style/style.css";
+@import "@wordpress/media-fields/build-style/style.css";
+
+// The admin-ui Page fills the screen beside the admin menu; the classic
+// .wrap margins are not used on this screen.
+#smr-audit-root {
+	margin-left: -20px; // Cancel #wpcontent's gutter so the Page header runs edge to edge.
+}
 
 .smr-audit-app {
-	max-width: 1400px;
-	margin: 20px 20px 20px 0;
-
 	// The rules below reach into DataViews' own classes, so they stay scoped to
 	// this screen rather than leaking into any other DataViews instance.
 
-	// The primary column's media box is min 32px / max 60px and defaults to the
-	// 32px floor. Pin it to 50px so previews are legible without exceeding what
-	// the layout allows.
-	.dataviews-column-primary__media {
-		width: 50px;
-		height: 50px;
-
-		// DataViews pins the image itself to 32px with a rule more specific than
-		// a single class, so size it from the box rather than restating 50px.
-		img {
-			width: 100%;
-			height: 100%;
-		}
-	}
-
 	// Cells default to `vertical-align: top`, which left every column's content
-	// hanging at the top of a row sized by the 50px preview.
+	// hanging at the top of each row.
 	.dataviews-view-table tbody td {
 		vertical-align: middle;
 	}
-
-	// The stack holding the media and the title is `align-items: flex-start`, so
-	// centering the cells alone still pinned the title block to the top of the
-	// preview. `align-self` overrides that for this one item, centring the file
-	// name and its links together as a block against the preview.
-	.dataviews-view-table__primary-column-content {
-		align-self: center;
-	}
-}
-
-.smr-audit-toolbar {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-bottom: 16px;
-	flex-wrap: wrap;
 }
 
 .smr-audit-scan-status {
-	color: #646970;
+	margin: 0;
+	color: $gray-700;
 }
 
 .smr-audit-progress {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	flex: 1;
-}
+	gap: $grid-unit-15;
 
-.smr-audit-progress-track {
-	height: 8px;
-	background: #dcdcde;
-	border-radius: 4px;
-	flex: 1;
-	max-width: 280px;
-	overflow: hidden;
-}
-
-.smr-audit-progress-bar {
-	height: 100%;
-	background: #007cba;
-	border-radius: 4px;
-	transition: width 0.3s ease;
+	.components-progress-bar {
+		flex: 0 1 280px;
+	}
 }
 
 .smr-audit-progress-label {
-	font-size: 13px;
-	color: #646970;
 	white-space: nowrap;
-}
-
-// No fixed size here on purpose: the table scopes the preview to 50px below,
-// while the grid layout sizes it to the whole card.
-.smr-audit-thumb {
-	display: block;
-	object-fit: cover;
-	border-radius: 2px;
-}
-
-// Fills whatever box it lands in — 50px in the table, the whole card in the
-// grid — so the placeholder tracks the image preview instead of being pinned.
-.smr-audit-thumb-icon {
-	font-size: 40px;
-	width: 100%;
-	height: 100%;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	color: #c3c4c7;
-}
-
-.smr-audit-title-cell {
-	line-height: 1.4;
-}
-
-.smr-audit-row-actions {
-	// The title now renders in the table's primary column, whose container is
-	// `align-items: flex-start` — so this cell shrinks to its content instead of
-	// filling the column, and the inline links wrapped one per line. Sizing the
-	// row to its own content keeps them horizontal and widens the cell to fit.
-	display: flex;
-	align-items: center;
-	flex-wrap: nowrap;
-	// Flex trims the whitespace inside the " | " separator spans, so restore the
-	// spacing with a gap rather than relying on the markup's literal spaces.
-	gap: 4px;
-	min-width: max-content;
-	margin-top: 2px;
-	font-size: 12px;
-	color: #646970;
-
-	a {
-		color: #2271b1;
-		text-decoration: none;
-
-		&:hover {
-			color: #135e96;
-			text-decoration: underline;
-		}
-
-		&.submitdelete {
-			color: #b32d2e;
-
-			&:hover {
-				color: #8a2122;
-			}
-		}
-	}
 }
 
 .smr-audit-unused {
@@ -198,9 +100,6 @@
 			border-bottom: none;
 		}
 
-		// Targeted by an explicit class rather than a bare `a`, so its
-		// specificity is not lower than the `a:hover` rule earlier in this
-		// file (which would be a descending-specificity cascade hazard).
 		a.smr-audit-location-link {
 			flex: 1;
 			font-size: 13px;
@@ -215,7 +114,6 @@
 	font-size: 11px;
 	color: #8c8f94;
 	white-space: nowrap;
-	text-transform: capitalize;
 	flex-shrink: 0;
 }
 
@@ -227,6 +125,11 @@
 	background: #fcf9e8;
 	border: 1px solid #dba617;
 	border-radius: 4px;
+}
+
+// Inside the Page content area, inset to line up with the DataViews toolbar.
+.smr-audit-app .smr-audit-marked-bar {
+	margin: $grid-unit-20 $grid-unit-30 0;
 }
 
 .smr-audit-marked-bar__row {

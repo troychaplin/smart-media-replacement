@@ -49,6 +49,13 @@ class AuditIndexer {
 		add_action( 'before_delete_post', array( IndexTable::class, 'delete_for_post' ) );
 
 		add_action( 'add_attachment', array( $this, 'on_add_attachment' ) );
+
+		// Keep the cached file size in step with the file. Metadata is saved
+		// after add_attachment (so a new upload's summary row starts at 0)
+		// and again whenever the file is replaced or restored, both of which
+		// change the size.
+		add_action( 'added_post_meta', array( $this, 'on_attachment_metadata_saved' ), 10, 3 );
+		add_action( 'updated_post_meta', array( $this, 'on_attachment_metadata_saved' ), 10, 3 );
 		add_action( 'delete_attachment', array( $this, 'on_delete_attachment' ) );
 	}
 
@@ -124,6 +131,22 @@ class AuditIndexer {
 		IndexTable::ensure_tables();
 		BatchRunner::flush_attachment_ids();
 		IndexTable::refresh_summary_for_attachments( array( $post_id ) );
+	}
+
+	/**
+	 * Refresh the cached file size when an attachment's metadata is saved.
+	 *
+	 * @param int    $meta_id   Meta ID (unused).
+	 * @param int    $object_id Post ID.
+	 * @param string $meta_key  Meta key.
+	 */
+	public function on_attachment_metadata_saved( $meta_id, $object_id, $meta_key ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed
+		if ( '_wp_attachment_metadata' !== $meta_key || 'attachment' !== get_post_type( (int) $object_id ) ) {
+			return;
+		}
+
+		IndexTable::ensure_tables();
+		BatchRunner::persist_file_size( (int) $object_id );
 	}
 
 	/**

@@ -1,6 +1,8 @@
 import { useState, useRef } from '@wordpress/element';
 import { Button, Popover, Spinner } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
+import apiFetch from '@wordpress/api-fetch';
+import { getReferenceTypeLabel } from '../constants';
 
 export default function UsedInCell({ item, indexBuilt }) {
 	const [isOpen, setIsOpen] = useState(false);
@@ -34,11 +36,8 @@ export default function UsedInCell({ item, indexBuilt }) {
 			return;
 		}
 		setIsLoading(true);
-		const { ajaxUrl, nonce } = window.smrAuditData;
-		fetch(`${ajaxUrl}?action=smr_audit_locations&nonce=${nonce}&attachment_id=${item.id}`)
-			.then(r => r.json())
-			.then(json => {
-				const data = json.data || {};
+		apiFetch({ path: `/smart-media-replacement/v1/audit-media/${item.id}/locations` })
+			.then(data => {
 				const result = {
 					locations: data.locations || [],
 					hasMore: !!data.has_more,
@@ -89,7 +88,7 @@ export default function UsedInCell({ item, indexBuilt }) {
 											{loc.post_title}
 										</a>
 										<span className="smr-audit-ref-type">
-											{loc.reference_type.replace('_', ' ')}
+											{getReferenceTypeLabel(loc.reference_type)}
 										</span>
 									</li>
 								))}

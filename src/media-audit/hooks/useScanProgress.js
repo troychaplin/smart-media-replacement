@@ -1,9 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from '@wordpress/element';
+import apiFetch from '@wordpress/api-fetch';
+
+/** REST resource for the index: GET status, POST start a scan, DELETE clear. */
+export const INDEX_ROUTE = '/smart-media-replacement/v1/audit-index';
+
+const IDLE = { status: 'idle', progress: 0, total: 0 };
 
 export default function useScanProgress({ onComplete } = {}) {
-	const [state, setState] = useState(
-		() => window.smrAuditData?.initialProgress || { status: 'idle', progress: 0, total: 0 }
-	);
+	const [state, setState] = useState(() => window.smrAuditData?.initialProgress || IDLE);
 
 	const prevStatusRef = useRef(state.status);
 	const intervalRef = useRef(null);
@@ -11,14 +15,8 @@ export default function useScanProgress({ onComplete } = {}) {
 	onCompleteRef.current = onComplete;
 
 	const poll = useCallback(() => {
-		const { ajaxUrl, nonce } = window.smrAuditData;
-		fetch(`${ajaxUrl}?action=smr_audit_progress&nonce=${nonce}`)
-			.then(r => r.json())
-			.then(json => {
-				if (!json.success) {
-					return;
-				}
-				const data = json.data;
+		apiFetch({ path: INDEX_ROUTE })
+			.then(data => {
 				setState(data);
 				if (prevStatusRef.current === 'scanning' && data.status !== 'scanning') {
 					clearInterval(intervalRef.current);
@@ -43,21 +41,16 @@ export default function useScanProgress({ onComplete } = {}) {
 	}, [state.status, poll]);
 
 	const startScan = useCallback(() => {
-		const { ajaxUrl, nonce } = window.smrAuditData;
-		const body = new FormData();
-		body.append('action', 'smr_audit_start_scan');
-		body.append('nonce', nonce);
-
-		fetch(ajaxUrl, { method: 'POST', body })
-			.then(() => {
+		apiFetch({ path: INDEX_ROUTE, method: 'POST' })
+			.then(data => {
 				prevStatusRef.current = 'scanning';
-				setState({ status: 'scanning', progress: 0, total: 0 });
+				setState(data?.status === 'scanning' ? data : { ...IDLE, status: 'scanning' });
 			})
 			.catch(() => {});
 	}, []);
 
 	const resetToIdle = useCallback(() => {
-		setState({ status: 'idle', progress: 0, total: 0 });
+		setState(IDLE);
 		prevStatusRef.current = 'idle';
 	}, []);
 

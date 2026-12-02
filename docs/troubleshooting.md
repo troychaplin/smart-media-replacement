@@ -247,7 +247,7 @@ Add the relevant post types or meta keys via those filters, then rescan.
 
 ### Media Audit screen is blank, with a console error about unstable APIs
 
-The audit interface bundles `@wordpress/dataviews`, which opts into WordPress private APIs. That only works on WordPress versions where core lists `@wordpress/dataviews` in its private-API allow-list — WordPress 7.0 and later. Check your WordPress version; the plugin declares `Requires at least: 7.0` for exactly this reason.
+The audit interface bundles `@wordpress/dataviews`, `@wordpress/views` and `@wordpress/admin-ui`, which opt into WordPress private APIs. That only works on WordPress versions where core lists them in its private-API allow-list — WordPress 7.1 and later (7.0 allows DataViews but not the other two). Check your WordPress version; the plugin declares `Requires at least: 7.1` for exactly this reason.
 
 ### `wp smr audit status` reports `tables: missing`
 

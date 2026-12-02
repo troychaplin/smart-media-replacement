@@ -157,14 +157,26 @@ class BatchRunner {
 		IndexTable::ensure_tables();
 
 		foreach ( $attachment_ids as $attachment_id ) {
-			$attachment_id = (int) $attachment_id;
-			$file_size     = self::resolve_file_size( $attachment_id );
-
-			if ( $file_size > 0 ) {
-				update_post_meta( $attachment_id, self::FILESIZE_META_KEY, $file_size );
-				IndexTable::update_summary_file_size( $attachment_id, $file_size );
-			}
+			self::persist_file_size( (int) $attachment_id );
 		}
+	}
+
+	/**
+	 * Recompute an attachment's size and store it in the cached size meta and
+	 * the summary projection.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return int The size stored, or 0 when it could not be determined.
+	 */
+	public static function persist_file_size( int $attachment_id ): int {
+		$file_size = self::resolve_file_size( $attachment_id );
+
+		if ( $file_size > 0 ) {
+			update_post_meta( $attachment_id, self::FILESIZE_META_KEY, $file_size );
+			IndexTable::update_summary_file_size( $attachment_id, $file_size );
+		}
+
+		return $file_size;
 	}
 
 	/**
@@ -180,6 +192,10 @@ class BatchRunner {
 		}
 
 		$path = get_attached_file( $attachment_id );
+		if ( $path ) {
+			// Runs in the same request as a replace; don't trust a stat() of the old file.
+			clearstatcache( true, $path );
+		}
 		if ( $path && file_exists( $path ) ) {
 			return (int) filesize( $path );
 		}

@@ -19,6 +19,15 @@ const FILTER_PARAMS = {
 	marked: 'marked',
 };
 
+/**
+ * DataViews sort field -> REST `orderby` value, where they differ. The file
+ * size column is core's media-fields `filesize` field; the endpoint's order key
+ * predates it.
+ */
+const SORT_PARAMS = {
+	filesize: 'file_size',
+};
+
 export default function useMediaAudit(view, scanVersion) {
 	const [items, setItems] = useState([]);
 	const [totalItems, setTotalItems] = useState(0);
@@ -49,7 +58,7 @@ export default function useMediaAudit(view, scanVersion) {
 		}
 
 		if (view.sort?.field) {
-			params.set('orderby', view.sort.field);
+			params.set('orderby', SORT_PARAMS[view.sort.field] || view.sort.field);
 			params.set('order', view.sort.direction === 'asc' ? 'ASC' : 'DESC');
 		}
 
@@ -93,7 +102,7 @@ export default function useMediaAudit(view, scanVersion) {
 		// the REST root is `/index.php?rest_route=...`, which already carries a
 		// query string, so concatenating `?` + params produced a second `?` and a
 		// 404. apiFetch's root-URL middleware rewrites the separator for us, and
-		// carries the nonce registered in index.js.
+		// carries the nonce middleware core registers for wp-api-fetch.
 		apiFetch({
 			path: `${AUDIT_ROUTE}?${params.toString()}`,
 			signal: abortRef.current.signal,

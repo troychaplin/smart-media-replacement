@@ -106,11 +106,10 @@ class AuditPage {
 		wp_add_inline_script(
 			'smr-audit',
 			'window.smrAuditData = ' . wp_json_encode(
+				// Initial state only, so the first paint needs no request. Every
+				// call goes through wp-api-fetch, whose nonce and root-URL
+				// middleware core registers, so no URLs or nonces are passed.
 				array(
-					'ajaxUrl'         => admin_url( 'admin-ajax.php' ),
-					'nonce'           => wp_create_nonce( 'smr_audit_nonce' ),
-					'restUrl'         => rest_url( 'smart-media-replacement/v1/audit-media' ),
-					'restNonce'       => wp_create_nonce( 'wp_rest' ),
 					'initialProgress' => BatchRunner::get_progress(),
 					'indexBuilt'      => (bool) get_option( BatchRunner::INDEX_BUILT_KEY, false ),
 				)
@@ -132,9 +131,14 @@ class AuditPage {
 		IndexTable::ensure_tables();
 
 		?>
-		<div class="wrap">
-			<h1><?php esc_html_e( 'Media Audit', 'smart-media-replacement' ); ?></h1>
-			<div id="smr-audit-root"></div>
+		<?php // The React app renders the page, title included (@wordpress/admin-ui Page). ?>
+		<div id="smr-audit-root">
+			<noscript>
+				<div class="wrap">
+					<h1><?php esc_html_e( 'Media Audit', 'smart-media-replacement' ); ?></h1>
+					<p><?php esc_html_e( 'The Media Audit screen requires JavaScript.', 'smart-media-replacement' ); ?></p>
+				</div>
+			</noscript>
 		</div>
 		<?php
 	}

@@ -477,6 +477,8 @@ class RevisionManager {
 
 	/**
 	 * AJAX handler for restoring a revision.
+	 *
+	 * @deprecated 1.4.0 Use POST smart-media-replacement/v1/revisions/{revision_id}/restore.
 	 */
 	public function ajax_restore_revision(): void {
 		check_ajax_referer( 'smr_revision_nonce', 'nonce' );
@@ -503,6 +505,8 @@ class RevisionManager {
 
 	/**
 	 * AJAX handler for downloading a single revision.
+	 *
+	 * @deprecated 1.4.0 Use GET smart-media-replacement/v1/revisions/{revision_id}/download.
 	 */
 	public function ajax_download_revision(): void {
 		// Verify nonce from query string for download links.
@@ -536,6 +540,8 @@ class RevisionManager {
 
 	/**
 	 * AJAX handler for downloading all revisions as ZIP.
+	 *
+	 * @deprecated 1.4.0 Use GET smart-media-replacement/v1/attachments/{id}/revisions/download.
 	 */
 	public function ajax_download_all_revisions(): void {
 		// Verify nonce from query string.
@@ -584,7 +590,79 @@ class RevisionManager {
 	}
 
 	/**
+	 * Build the revision history of an attachment as raw values.
+	 *
+	 * Dates are ISO 8601 (site timezone and GMT), sizes are bytes and the
+	 * author is a user ID plus display name — formatting is the client's job,
+	 * as with core's /wp/v2 endpoints. The caller checks capability.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array{current_file:array,revisions:array,total_storage:int,count:int}
+	 */
+	public static function get_history( int $attachment_id ): array {
+		$revisions = RevisionDatabase::get_by_attachment( $attachment_id );
+
+		$items = array();
+		foreach ( $revisions as $revision ) {
+			$user    = get_user_by( 'id', $revision->user_id );
+			$items[] = array(
+				'id'          => (int) $revision->id,
+				'version'     => (string) $revision->version,
+				'file_size'   => (int) $revision->file_size,
+				'mime_type'   => (string) $revision->mime_type,
+				'comment'     => (string) $revision->comment,
+				'author'      => (int) $revision->user_id,
+				'author_name' => $user ? $user->display_name : '',
+				'date'        => self::to_iso( $revision->created_at, false ),
+				'date_gmt'    => self::to_iso( $revision->created_at, true ),
+			);
+		}
+
+		// Current live file info. The "active since" timestamp is the moment
+		// the current file took its place — that's the most recent revision's
+		// created_at (since revisions are snapshotted at every replace/restore).
+		// If no revisions exist yet, fall back to the attachment's upload date.
+		$current_file_path = get_attached_file( $attachment_id );
+		$active_since_raw  = ! empty( $revisions )
+			? $revisions[0]->created_at
+			: get_post_field( 'post_date', $attachment_id );
+
+		return array(
+			'current_file'  => array(
+				'filename'         => $current_file_path ? basename( $current_file_path ) : '',
+				'file_size'        => ( $current_file_path && file_exists( $current_file_path ) ) ? (int) filesize( $current_file_path ) : 0,
+				'mime_type'        => (string) get_post_mime_type( $attachment_id ),
+				'url'              => (string) wp_get_attachment_url( $attachment_id ),
+				'active_since'     => self::to_iso( $active_since_raw, false ),
+				'active_since_gmt' => self::to_iso( $active_since_raw, true ),
+			),
+			'revisions'     => $items,
+			'total_storage' => (int) RevisionDatabase::get_attachment_storage( $attachment_id ),
+			'count'         => count( $revisions ),
+		);
+	}
+
+	/**
+	 * Convert a stored MySQL datetime to ISO 8601.
+	 *
+	 * Revision rows store current_time( 'mysql' ), i.e. site-local time.
+	 *
+	 * @param string|null $mysql Datetime string.
+	 * @param bool        $gmt   Whether to return the GMT equivalent.
+	 * @return string|null
+	 */
+	private static function to_iso( $mysql, bool $gmt ): ?string {
+		if ( ! $mysql || '0000-00-00 00:00:00' === $mysql ) {
+			return null;
+		}
+		$value = $gmt ? get_gmt_from_date( $mysql ) : $mysql;
+		return mysql_to_rfc3339( $value );
+	}
+
+	/**
 	 * AJAX handler for getting revisions list.
+	 *
+	 * @deprecated 1.4.0 Use GET smart-media-replacement/v1/attachments/{id}/revisions.
 	 */
 	public function ajax_get_revisions(): void {
 		check_ajax_referer( 'smr_revision_nonce', 'nonce' );
@@ -599,48 +677,35 @@ class RevisionManager {
 			wp_send_json_error( __( 'Permission denied.', 'smart-media-replacement' ) );
 		}
 
-		$revisions     = RevisionDatabase::get_by_attachment( $attachment_id );
-		$total_storage = RevisionDatabase::get_attachment_storage( $attachment_id );
+		$history = self::get_history( $attachment_id );
+		$format  = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+		$display = static fn( $iso ) => $iso ? wp_date( $format, strtotime( $iso ) ) : '';
 
-		$formatted = array();
-		foreach ( $revisions as $revision ) {
-			$user        = get_user_by( 'id', $revision->user_id );
-			$formatted[] = array(
-				'id'         => $revision->id,
-				'version'    => $revision->version,
-				'file_size'  => size_format( $revision->file_size ),
-				'comment'    => $revision->comment,
-				'user_name'  => $user ? $user->display_name : __( 'Unknown', 'smart-media-replacement' ),
-				'created_at' => wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( $revision->created_at ) ),
-				'mime_type'  => $revision->mime_type,
-			);
-		}
-
-		// Current live file info. The "active since" timestamp is the moment
-		// the current file took its place — that's the most recent revision's
-		// created_at (since revisions are snapshotted at every replace/restore).
-		// If no revisions exist yet, fall back to the attachment's upload date.
-		$current_file_path = get_attached_file( $attachment_id );
-		$current_filename  = $current_file_path ? basename( $current_file_path ) : '';
-		$current_filesize  = ( $current_file_path && file_exists( $current_file_path ) ) ? filesize( $current_file_path ) : 0;
-		$active_since_raw  = ! empty( $revisions )
-			? $revisions[0]->created_at
-			: get_post_field( 'post_date', $attachment_id );
-
-		$current_file = array(
-			'filename'     => $current_filename,
-			'file_size'    => size_format( $current_filesize ),
-			'mime_type'    => (string) get_post_mime_type( $attachment_id ),
-			'url'          => (string) wp_get_attachment_url( $attachment_id ),
-			'active_since' => wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( $active_since_raw ) ),
+		// Legacy response shape: pre-formatted strings. `date` is site-local
+		// with no offset, so strtotime() reproduces the previous output exactly.
+		$formatted = array_map(
+			static fn( $rev ) => array(
+				'id'         => $rev['id'],
+				'version'    => $rev['version'],
+				'file_size'  => size_format( $rev['file_size'] ),
+				'comment'    => $rev['comment'],
+				'user_name'  => '' !== $rev['author_name'] ? $rev['author_name'] : __( 'Unknown', 'smart-media-replacement' ),
+				'created_at' => $display( $rev['date'] ),
+				'mime_type'  => $rev['mime_type'],
+			),
+			$history['revisions']
 		);
+
+		$current                 = $history['current_file'];
+		$current['file_size']    = size_format( $current['file_size'] );
+		$current['active_since'] = $display( $current['active_since'] );
 
 		wp_send_json_success(
 			array(
-				'current_file'  => $current_file,
+				'current_file'  => $current,
 				'revisions'     => $formatted,
-				'total_storage' => size_format( $total_storage ),
-				'count'         => count( $revisions ),
+				'total_storage' => size_format( $history['total_storage'] ),
+				'count'         => $history['count'],
 			)
 		);
 	}

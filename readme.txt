@@ -1,8 +1,8 @@
 === Smart Media Replacement ===
 Contributors:      areziaal
 Tags:              media, replace, revisions, media library, unused media
-Requires at least: 7.0
-Tested up to:      7.0
+Requires at least: 7.1
+Tested up to:      7.2
 Stable tag:        1.3.0
 Requires PHP:      8.0
 License:           GPL-2.0-or-later
@@ -251,7 +251,7 @@ Yes — you need the `edit_post` capability for the specific attachment. This ma
 
 **New WP-CLI commands.** `wp smr audit scan`, `wp smr audit status` and `wp smr audit clear`, all supporting `--site-id` and `--network` on multisite. On a network these are the reliable way to build indexes, since WP-Cron only fires for sites receiving traffic.
 
-**Breaking:** this release requires **WordPress 7.0** and **PHP 8.0**. The audit interface is built on the WordPress DataViews component, which is only available in WordPress 7.0 and later.
+**Breaking:** this release requires **WordPress 7.1** and **PHP 8.0**. The audit interface is built on the WordPress DataViews component and related admin packages, which are only available to plugins in WordPress 7.1 and later.
 
 **Settings moved.** The settings page is now at **Settings → Smart Media Replacement** instead of Media → Replacement Settings. Bookmarks to `?page=smr-settings` still work — only the parent menu changed.
 

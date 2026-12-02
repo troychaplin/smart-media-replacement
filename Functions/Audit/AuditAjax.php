@@ -21,6 +21,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class AuditAjax
  *
+ * @deprecated 1.4.0 The audit screen uses the REST routes in RestController
+ *             (audit-index, audit-media/{id}/locations). These handlers are
+ *             kept for one release as wrappers around AuditService.
+ *
  * Registers and serves the four admin-ajax endpoints used by the audit UI.
  */
 class AuditAjax {
@@ -88,41 +92,7 @@ class AuditAjax {
 			wp_send_json_error( 'Missing attachment_id' );
 		}
 
-		$result   = IndexTable::get_locations( $attachment_id );
-		$rows     = $result['rows'];
-		$has_more = $result['has_more'];
-
-		// Prime the post cache for the whole set in one query so the per-row
-		// get_edit_post_link() calls below don't each trigger a cold lookup.
-		$ids = wp_list_pluck( $rows, 'ID' );
-		if ( $ids ) {
-			_prime_post_caches( array_map( 'intval', $ids ), false, false );
-		}
-
-		// Build a capability-aware edit URL server-side so the client doesn't
-		// assume a hardcoded /wp-admin path.
-		$locations = array_map(
-			static function ( $loc ) {
-				$edit_url = get_edit_post_link( (int) $loc->ID, 'raw' );
-
-				return array(
-					'ID'             => (int) $loc->ID,
-					'post_title'     => $loc->post_title,
-					'post_type'      => $loc->post_type,
-					'reference_type' => $loc->reference_type,
-					'edit_url'       => $edit_url ? $edit_url : '',
-				);
-			},
-			$rows
-		);
-
-		wp_send_json_success(
-			array(
-				'locations' => $locations,
-				'has_more'  => $has_more,
-				'limit'     => IndexTable::LOCATIONS_LIMIT,
-			)
-		);
+		wp_send_json_success( AuditService::get_locations( $attachment_id ) );
 	}
 
 	/**
@@ -131,25 +101,7 @@ class AuditAjax {
 	public function handle_clear_index(): void {
 		$this->authorize();
 
-		BatchRunner::unschedule();
-		IndexTable::truncate();
-		IndexTable::truncate_summary();
-
-		delete_transient( BatchRunner::CURSOR_KEY );
-		delete_transient( BatchRunner::SUMMARY_CURSOR_KEY );
-		delete_transient( BatchRunner::PHASE_KEY );
-		delete_transient( BatchRunner::ATTACHMENT_IDS_KEY );
-		delete_option( BatchRunner::INDEX_BUILT_KEY );
-
-		update_option(
-			BatchRunner::PROGRESS_KEY,
-			array(
-				'status'   => 'idle',
-				'progress' => 0,
-				'total'    => 0,
-			),
-			false
-		);
+		AuditService::clear_index();
 
 		wp_send_json_success( array( 'message' => 'Index cleared' ) );
 	}

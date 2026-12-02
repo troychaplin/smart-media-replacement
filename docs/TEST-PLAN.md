@@ -8,7 +8,7 @@ This document outlines the testing procedures for the Smart Media Replacement pl
 
 ## Prerequisites
 
-1. WordPress 7.0+ installed
+1. WordPress 7.1+ installed
 2. PHP 8.0+
 3. Plugin activated
 4. Sample media files ready:
