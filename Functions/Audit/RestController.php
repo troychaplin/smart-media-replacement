@@ -315,7 +315,11 @@ class RestController extends WP_REST_Controller {
 			$this->backfill_ids[] = $id;
 		}
 
-		$alt_text = $row->alt_text ?? '';
+		// Read live rather than from the summary row: the summary is written
+		// when the attachment is created (before an uploader saves its alt)
+		// and is not refreshed when the alt is edited later. The meta cache is
+		// primed for the page in get_items(), so this costs no query.
+		$alt_text = get_post_meta( $id, '_wp_attachment_image_alt', true );
 
 		$title    = get_post_field( 'post_title', $id );
 		$date     = get_post_field( 'post_date', $id );

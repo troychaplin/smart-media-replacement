@@ -365,10 +365,20 @@ export default function App() {
 				enableGlobalSearch: false,
 				filterBy: false,
 				render: ({ item }) => {
-					if (item.media_type !== 'Image' || !item.content_alt_missing) {
+					if (item.media_type !== 'Image') {
 						return null;
 					}
-					return (
+					// Every image gets a label. A used image is judged by its
+					// embeds (what visitors see): the scan flags any embed without
+					// alt text. An unused image has no embeds, so it is judged by
+					// the alt text stored on the attachment.
+					const hasAlt =
+						item.usage_count > 0 ? !item.content_alt_missing : !!item.alt_text;
+					return hasAlt ? (
+						<span className="smr-audit-has-alt">
+							{__('Has alt', 'smart-media-replacement')}
+						</span>
+					) : (
 						<span className="smr-audit-no-alt">
 							{__('No alt', 'smart-media-replacement')}
 						</span>
@@ -376,8 +386,10 @@ export default function App() {
 				},
 			},
 			{
+				// The column and the filter below share the "For Review" name;
+				// the badge is the column's value for files in the review queue.
 				id: 'marked_for_deletion',
-				label: __('Queued', 'smart-media-replacement'),
+				label: __('For Review', 'smart-media-replacement'),
 				enableSorting: false,
 				enableGlobalSearch: false,
 				filterBy: false,
@@ -391,9 +403,9 @@ export default function App() {
 			{
 				// Filter-only field: no column, no render. Labels drive the chip
 				// order (DataViews sorts primary filters alphabetically), so the
-				// four chips read: Location → Marked → Type → Usage → Without Alt.
+				// chips read: For Review → Location → Type → Usage → Without Alt.
 				id: 'marked',
-				label: __('Marked', 'smart-media-replacement'),
+				label: __('For Review', 'smart-media-replacement'),
 				enableSorting: false,
 				enableHiding: false,
 				enableGlobalSearch: false,

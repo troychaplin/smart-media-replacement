@@ -523,7 +523,7 @@ class IndexTable {
 	 * @param string $media_type     One of Image|Video|Audio|Document, or empty.
 	 * @param string $reference_type One of block|featured_image|classic|postmeta, or empty.
 	 * @param string $usage_filter   One of used|unused, or empty for all.
-	 * @param bool   $missing_alt    Restrict to references embedded without alt text.
+	 * @param bool   $missing_alt    Restrict to images without alt text (see build_filter_where()).
 	 * @param string $marked         One of marked|unmarked, or empty for all.
 	 * @return array{ 0: string, 1: array } WHERE fragment (may be empty) and its placeholder args.
 	 */
@@ -571,8 +571,19 @@ class IndexTable {
 			$where_parts[] = 's.usage_count > 0';
 		}
 
+		// Matches the audit screen's "No alt" label: a used image is judged by
+		// its embeds (the scan's missing_alt flag), an unused image by the alt
+		// text stored on the attachment. The attachment alt is read from
+		// postmeta rather than s.alt_text, which is cached at upload time and
+		// not refreshed when the alt is edited.
 		if ( $missing_alt ) {
-			$where_parts[] = 's.missing_alt = 1';
+			$where_parts[] = "( ( s.usage_count > 0 AND s.missing_alt = 1 )
+				OR ( s.usage_count = 0 AND s.media_type = 'Image' AND NOT EXISTS (
+					SELECT 1 FROM {$wpdb->postmeta} alt
+					WHERE alt.post_id = s.attachment_id
+						AND alt.meta_key = '_wp_attachment_image_alt'
+						AND alt.meta_value <> ''
+				) ) )";
 		}
 
 		if ( 'marked' === $marked ) {
@@ -603,7 +614,7 @@ class IndexTable {
 	 * @param string $media_type     One of Image|Video|Audio|Document, or empty.
 	 * @param string $reference_type One of block|featured_image|classic|postmeta, or empty.
 	 * @param string $usage_filter   One of used|unused, or empty for all.
-	 * @param bool   $missing_alt    Restrict to references embedded without alt text.
+	 * @param bool   $missing_alt    Restrict to images without alt text (see build_filter_where()).
 	 * @param string $marked         One of marked|unmarked, or empty for all.
 	 * @return array{ items: array, total: int }
 	 */
@@ -810,7 +821,7 @@ class IndexTable {
 	 * @param string $media_type     One of Image|Video|Audio|Document, or empty.
 	 * @param string $reference_type One of block|featured_image|classic|postmeta, or empty.
 	 * @param string $usage_filter   One of used|unused, or empty for all.
-	 * @param bool   $missing_alt    Restrict to references embedded without alt text.
+	 * @param bool   $missing_alt    Restrict to images without alt text (see build_filter_where()).
 	 * @param string $marked_filter  One of marked|unmarked, or empty for all.
 	 * @return array{ count: int, total: int, capped: bool }
 	 */

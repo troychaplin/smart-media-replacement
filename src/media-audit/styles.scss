@@ -73,14 +73,16 @@
 	font-weight: 500;
 }
 
+// Same geometry as .smr-audit-no-alt, in the admin's success greens.
 .smr-audit-has-alt {
-	color: #50575e;
-	font-size: 12px;
-	max-width: 200px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 	display: inline-block;
+	background: #edfaef;
+	color: #007017;
+	border: 1px solid #b8e6bf;
+	padding: 2px 6px;
+	border-radius: 3px;
+	font-size: 11px;
+	font-weight: 500;
 }
 
 .smr-audit-locations-list {

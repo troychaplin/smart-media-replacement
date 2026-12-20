@@ -108,28 +108,30 @@ Once it finishes, each file shows how many posts reference it. **Unused** (in re
 
 | Column | What it tells you |
 |--------|-------------------|
-| Preview | Thumbnail for images, a generic icon otherwise |
-| File Name | Hover for Edit, Delete, View and Download actions |
+| Thumbnail | Image preview, or a file-type icon for other media |
+| File Name | The attachment's title |
 | Type | Image, Video, Audio or Document |
 | Used In | Usage count — click it to see exactly which posts |
-| Size | File size on disk |
-| Alt Text | The attachment's alt text, or a "No alt" marker |
-| Queued | Whether the file is marked for deletion |
-| Date | Upload date |
+| File size | File size on disk |
+| Alt Text | "Has alt" or "No alt" for every image — judged by its embeds when it is used, by the attachment's own alt text when it is not |
+| For Review | "Marked" when the file is in the deletion review queue |
+| Date added | Upload date |
 
-Switch between the table and a thumbnail **grid** with the layout control.
+Each row's actions menu has **Edit** (also shown on the row), **View file**, **Download file**, **Mark for deletion** / **Remove mark**, and — for unused files — **Delete permanently**.
+
+Switch between the table and a thumbnail **grid** with the layout control. Your layout, columns, sort, filters and page size are remembered; **Reset view** in the view options restores the defaults.
 
 ### Filtering
 
 Five filters narrow the list:
 
+- **For Review** — whether the file is in the deletion review queue (Marked or Not marked)
 - **Location** — how the file is referenced: Block, Featured Image, Content (classic markup), or Post Meta (page builders)
-- **Marked** — whether the file is in the deletion queue
 - **Type** — Image, Video, Audio, Document
 - **Usage** — Used or Unused
-- **Without Alt** — images embedded in content without alt text
+- **Without Alt** — images labelled "No alt": embedded somewhere without alt text, or unused with no alt text on the attachment
 
-Combine them: *Type: Image* + *Without Alt* gives you an accessibility worklist. *Usage: Unused* + sort by Size descending gives you the biggest cleanup wins first.
+Combine them: *Type: Image* + *Without Alt* gives you an accessibility worklist. *Usage: Unused* + sort by File size descending gives you the biggest cleanup wins first.
 
 ### Reviewing before you delete
 
