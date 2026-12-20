@@ -4,7 +4,7 @@
  * Description:       Replace media library files with revision tracking, and audit which files are actually used. On multisite, network-activate only.
  * Requires at least: 7.1
  * Requires PHP:      8.0
- * Version:           1.3.0
+ * Version:           1.4.0
  * Author:            Troy Chaplin
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 define( 'SMART_MEDIA_REPLACEMENT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SMART_MEDIA_REPLACEMENT_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'SMART_MEDIA_REPLACEMENT_PLUGIN_FILE', __FILE__ );
-define( 'SMART_MEDIA_REPLACEMENT_VERSION', '1.3.0' );
+define( 'SMART_MEDIA_REPLACEMENT_VERSION', '1.4.0' );
 
 // Include Composer's autoload file.
 require_once SMART_MEDIA_REPLACEMENT_PLUGIN_PATH . 'vendor/autoload.php';

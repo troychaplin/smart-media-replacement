@@ -3,7 +3,7 @@ Contributors:      areziaal
 Tags:              media, replace, revisions, media library, unused media
 Requires at least: 7.1
 Tested up to:      7.2
-Stable tag:        1.3.0
+Stable tag:        1.4.0
 Requires PHP:      8.0
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
